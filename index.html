@@ -114,7 +114,7 @@
   <div class="choix"><span>📅 Interventions prévues</span><button type="button" class="btn" id="majRdv" aria-label="Actualiser les RDV">↻</button></div>
   <div id="joursRdv"></div>
   <div id="rdvInfo"></div>
-  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 22</div>
+  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 23</div>
 </div>
 <div id="fenetreRdv" class="cache"><div class="boite">
   <div class="titre"><b id="fenetreTitre"></b><button type="button" id="fermerFenetre" aria-label="Fermer">×</button></div>
@@ -149,11 +149,15 @@
       </div>
       <label for="client">Client</label>
       <div class="combo">
-        <input id="client" placeholder="Tapez les premières lettres du client" autocomplete="off" autocorrect="off" autocapitalize="characters">
+        <input id="client" placeholder="Nom du client ou code transmetteur" autocomplete="off" autocorrect="off" autocapitalize="characters">
         <div id="suggestions" class="suggestions"></div>
       </div>
       <label for="adresse">Adresse du site</label><input id="adresse">
-      <label for="codeTransmetteur">Code transmetteur</label><input id="codeTransmetteur">
+      <label for="codeTransmetteur">Code transmetteur</label>
+      <div class="combo">
+        <input id="codeTransmetteur" placeholder="Ou tapez le code pour retrouver le client" autocomplete="off" autocorrect="off" inputmode="text">
+        <div id="suggestionsCode" class="suggestions"></div>
+      </div>
       <label for="type">Type d'intervention</label>
       <select id="type">
         <option>Installation</option>
@@ -334,34 +338,49 @@
     clientChoisi = cl;
   }
   function simplifier(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
-  function afficherSuggestions() {
-    var v = simplifier($('client').value.trim()), boite = $('suggestions');
-    boite.innerHTML = '';
-    if (!v) { boite.style.display = 'none'; return; }
-    var debut = [], dedans = [];
-    // On cherche dans le nom ET dans l'autre nom Dolibarr (ex. BLISS = UNDIZ NEYRPIC)
+  // Recherche d'un client par son nom, son autre nom Dolibarr (ex. BLISS = UNDIZ NEYRPIC) ou son code transmetteur
+  function chercherClients(texte, parCode) {
+    var v = simplifier(String(texte || '').trim());
+    if (!v) return [];
+    var vc = v.replace(/\s+/g, ''), parNom = [], debut = [], dedans = [];
     listes.clients.forEach(function (c) {
+      var code = simplifier(c.code || '').replace(/\s+/g, '');
+      var okCode = vc.length >= 2 && code.indexOf(vc) >= 0;
+      if (parCode) {
+        if (okCode) (code.indexOf(vc) === 0 || new RegExp('[^0-9]' + vc).test(code) ? debut : dedans).push(c);
+        return;
+      }
       var n = simplifier(c.nom), p = n.indexOf(v), a = c.alias ? simplifier(c.alias).indexOf(v) : -1;
       var mots = c.alias ? simplifier(c.alias).split(/\s*\/\s*/) : [];
-      if (p === 0 || mots.some(function (m) { return m.indexOf(v) === 0; })) debut.push(c);
-      else if (p > 0 || a >= 0) dedans.push(c);
+      if (p === 0) parNom.push(c);   // le vrai nom d'abord, puis l'autre nom, puis le reste
+      else if (mots.some(function (m) { return m.indexOf(v) === 0; })) debut.push(c);
+      else if (p > 0 || a >= 0 || (/\d{3,}/.test(vc) && okCode)) dedans.push(c);
     });
-    var res = debut.concat(dedans).slice(0, 60);
+    return parNom.concat(debut, dedans).slice(0, 60);
+  }
+  function remplirSuggestions(boite, res, champ) {
+    boite.innerHTML = '';
     if (!res.length) { boite.style.display = 'none'; return; }
     res.forEach(function (c) {
       var d = document.createElement('div');
       d.textContent = c.nom;
+      if (c.code) { var co = document.createElement('small'); co.textContent = 'Code transmetteur : ' + c.code; co.style.color = '#1f3a68'; co.style.fontWeight = 'bold'; d.appendChild(co); }
       if (c.alias) { var al = document.createElement('small'); al.textContent = '= ' + c.alias; al.style.color = '#1f3a68'; d.appendChild(al); }
       if (c.adresse) { var s = document.createElement('small'); s.textContent = c.adresse; d.appendChild(s); }
       d.addEventListener('pointerdown', function (e) { e.preventDefault(); });
       d.addEventListener('click', function () {
         $('client').value = c.nom; boite.style.display = 'none';
-        choisirClient(c); sauverBrouillon(); $('client').blur();
+        choisirClient(c); sauverBrouillon(); champ.blur();
       });
       boite.appendChild(d);
     });
     boite.style.display = 'block';
   }
+  function afficherSuggestions() { remplirSuggestions($('suggestions'), chercherClients($('client').value, false), $('client')); }
+  function afficherSuggestionsCode() { remplirSuggestions($('suggestionsCode'), chercherClients($('codeTransmetteur').value, true), $('codeTransmetteur')); }
+  $('codeTransmetteur').oninput = afficherSuggestionsCode;
+  $('codeTransmetteur').onfocus = afficherSuggestionsCode;
+  $('codeTransmetteur').addEventListener('blur', function () { setTimeout(function () { $('suggestionsCode').style.display = 'none'; }, 200); });
   $('client').oninput = function () {
     var v = this.value.trim().toLowerCase();
     choisirClient(listes.clients.filter(function (c) { return c.nom.toLowerCase() === v; })[0] || null);
@@ -754,13 +773,14 @@
     var cherche = mots(r.titre); if (!cherche.length) return [];
     var cp = ((r.lieu || '').match(/\b\d{5}\b/) || [''])[0];
     return listes.clients.map(function (c) {
-      var m = mots(c.nom + ' ' + (c.alias || '')), score = 0;
+      var m = mots(c.nom + ' ' + (c.alias || '')), mn = mots(c.nom), score = 0, scoreNom = 0;
       cherche.forEach(function (x) {
         if (m.indexOf(x) >= 0) score += 2;
         else if (x.length >= 4 && m.some(function (y) { return y.length >= 4 && (y.indexOf(x) === 0 || x.indexOf(y) === 0); })) score += 1;
+        if (mn.indexOf(x) >= 0) scoreNom += 2;
       });
       if (score && cp && (c.adresse || '').indexOf(cp) >= 0) score += 1;
-      return { c: c, score: score };
+      return { c: c, score: score, scoreNom: scoreNom };
     }).filter(function (x) { return x.score > 0; })
       .sort(function (a, b) { return b.score - a.score || a.c.nom.localeCompare(b.c.nom); }).slice(0, 6);
   }
@@ -797,7 +817,8 @@
     $('rdvMotif').value = [r.titre, r.description].filter(Boolean).join(' — ');
     afficherMotif();
     var cands = clientsPourRdv(r);
-    var sur = cands.length && cands[0].score >= 2 && (cands.length === 1 || cands[1].score < cands[0].score);
+    // Choix d'office seulement si c'est le NOM du client qui correspond (pas seulement son « autre nom ») et sans ex æquo
+    var sur = cands.length && cands[0].score >= 2 && cands[0].scoreNom >= 2 && (cands.length === 1 || cands[1].score < cands[0].score);
     if (sur) prendreClient(cands[0].c, r);
     else {
       $('client').value = ''; $('adresse').value = r.lieu || '';
