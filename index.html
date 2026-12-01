@@ -114,7 +114,7 @@
   <div class="choix"><span>📅 Interventions prévues</span><button type="button" class="btn" id="majRdv" aria-label="Actualiser les RDV">↻</button></div>
   <div id="joursRdv"></div>
   <div id="rdvInfo"></div>
-  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 23</div>
+  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 24</div>
 </div>
 <div id="fenetreRdv" class="cache"><div class="boite">
   <div class="titre"><b id="fenetreTitre"></b><button type="button" id="fermerFenetre" aria-label="Fermer">×</button></div>
@@ -127,7 +127,8 @@
   <!-- Écran du code d'accès -->
   <div id="ecranCode" class="carte">
     <h2>Accès</h2>
-    <label for="code">Code d'accès</label>
+    <label for="code">Votre code personnel</label>
+    <div class="aide">Chaque technicien a son propre code, à demander au bureau.</div>
     <input id="code" type="password" inputmode="numeric">
     <button class="btn-plein" id="btnCode" type="button">Valider</button>
   </div>
@@ -274,6 +275,8 @@
       .then(function (l) {
         $('btnCode').disabled = false;
         codeAcces = code; memoire('codeAcces', code); listes = l;
+        // Le code personnel indique qui utilise ce téléphone : on présélectionne son nom
+        if (l.moi && !memoire('technicien')) memoire('technicien', l.moi);
         memoire('listes', JSON.stringify(l));
         remplirListes();
         $('ecranCode').classList.add('cache');
@@ -287,7 +290,7 @@
         if (err.serveur && /code/i.test(err.message)) {
           // Code absent ou faux : on le demande (la fiche reste utilisable avec les listes en mémoire)
           memoire('codeAcces', ''); $('ecranCode').classList.remove('cache');
-          message(code ? 'Code incorrect.' : "Entrez le code de l'appli (une seule fois).", 'err');
+          message(code ? 'Code incorrect ou plus valable. Entrez votre code personnel.' : 'Entrez votre code personnel (une seule fois).', 'err');
         }
         // Pas de réseau : on garde les listes en mémoire, rien à afficher
       });
@@ -610,7 +613,7 @@
   function fileAjouter(f) { return operation('readwrite', function (t) { return t.put(f); }); }
   function fileSupprimer(id) { return operation('readwrite', function (t) { return t.delete(id); }); }
   function fileLister() { return operation('readonly', function (t) { return t.getAll(); }); }
-  // Copie complète des 20 dernières fiches (photos et signature comprises) pour pouvoir les revoir et les corriger
+  // Copie complète des fiches des 7 derniers jours (photos et signature comprises) pour pouvoir les revoir et les corriger
   function archiveLire(id) { return operation('readonly', function (t) { return t.get(id); }, ARCHIVE); }
   function archiveAjouter(f) {
     var garder = {};
@@ -628,14 +631,32 @@
     $('bandeauTxt').textContent = txt || '';
   }
 
-  /* ---------- Mini historique : les 20 dernières fiches faites sur ce téléphone ---------- */
-  function histoLire() { try { return JSON.parse(memoire('historique') || '[]'); } catch (e) { return []; } }
-  function histoEcrire(h) { memoire('historique', JSON.stringify(h.slice(0, 20))); histoAfficher(); }
+  /* ---------- Mini historique : les fiches des 7 derniers jours faites sur ce téléphone ---------- */
+  // Protection des données : le téléphone ne garde que 7 jours (les fiches pas encore envoyées restent toujours)
+  var JOURS_GARDES = 7;
+  function histoLire() {
+    var h; try { h = JSON.parse(memoire('historique') || '[]'); } catch (e) { h = []; }
+    var limite = Date.now() - JOURS_GARDES * 86400000;
+    return h.filter(function (x) { return x.statut !== 'envoyee' || (x.envoyeLe || x.creeLe || 0) >= limite; });
+  }
+  function histoEcrire(h) { memoire('historique', JSON.stringify(h.slice(0, 200))); histoAfficher(); }
   function histoAjouter(f) { var h = histoLire().filter(function (x) { return x.idLocal !== f.idLocal; }); h.unshift(f); histoEcrire(h); }
   function histoEnvoyee(idLocal, ref) {
     var h = histoLire();
     h.forEach(function (x) { if (x.idLocal === idLocal) { x.statut = 'envoyee'; x.ref = ref; x.envoyeLe = Date.now(); } });
     histoEcrire(h);
+  }
+  // Retire du téléphone les fiches de plus de 7 jours (liste et copies avec photos et signature)
+  function histoPurger() {
+    var h = histoLire(); memoire('historique', JSON.stringify(h));
+    var garder = {}; h.forEach(function (x) { garder[x.idLocal] = true; });
+    try {
+      operation('readwrite', function (t) {
+        var req = t.getAllKeys();
+        req.onsuccess = function () { req.result.forEach(function (k) { if (!garder[k]) t.delete(k); }); };
+        return req;
+      }, ARCHIVE).catch(function () {});
+    } catch (e) { /* pas de base locale */ }
   }
   function dateCourte(ms) {
     var d = new Date(ms); return deux(d.getDate()) + '/' + deux(d.getMonth() + 1) + ' ' + deux(d.getHours()) + 'h' + deux(d.getMinutes());
@@ -644,7 +665,7 @@
     var h = histoLire(), att = h.filter(function (x) { return x.statut !== 'envoyee'; }).length;
     var nb = $('nbAttente'); nb.textContent = att; nb.style.display = att ? 'block' : 'none';
     $('nbAttenteMenu').textContent = att ? att + ' en attente' : ''; $('nbAttenteMenu').style.display = att ? 'inline' : 'none';
-    var html = '<div class="meta" style="padding:8px 14px">Les 20 dernières fiches de ce téléphone</div>';
+    var html = '<div class="meta" style="padding:8px 14px">Les fiches des 7 derniers jours sur ce téléphone</div>';
     if (!h.length) html += '<div class="vide">Aucune fiche faite sur ce téléphone pour l’instant.</div>';
     h.forEach(function (x) {
       html += '<div class="ligne"><b>' + echapper(x.client || '?') + '</b>' +
@@ -988,6 +1009,7 @@
   initFiche();
   restaurerBrouillon();
   codeAcces = memoire('codeAcces') || '';
+  histoPurger();
   chargerRdv(false);
   connecter(codeAcces);
   traiterFile();
