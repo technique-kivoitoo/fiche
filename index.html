@@ -114,7 +114,7 @@
   <div class="choix"><span>📅 Interventions prévues</span><button type="button" class="btn" id="majRdv" aria-label="Actualiser les RDV">↻</button></div>
   <div id="joursRdv"></div>
   <div id="rdvInfo"></div>
-  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 24</div>
+  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 25</div>
 </div>
 <div id="fenetreRdv" class="cache"><div class="boite">
   <div class="titre"><b id="fenetreTitre"></b><button type="button" id="fermerFenetre" aria-label="Fermer">×</button></div>
@@ -816,7 +816,7 @@
   function afficherMotif() {
     var m = $('rdvMotif').value;
     $('motifRdv').textContent = m ? 'Motif du RDV : ' + m : '';
-    $('motifRdv').classList.toggle('cache', !m);
+    $('motifRdv').classList.add('cache');   // le motif est déjà recopié dans « Travaux réalisés »
   }
   function prendreClient(c, r) {
     $('client').value = c.nom; choisirClient(c);
@@ -836,6 +836,8 @@
     if (/pile/.test(simplifier(r.titre + ' ' + r.description))) { $('pilesRemplacees').checked = true; $('blocPiles').classList.remove('cache'); }
     $('rdvId').value = r.id;
     $('rdvMotif').value = [r.titre, r.description].filter(Boolean).join(' — ');
+    // Le texte de l'agenda part directement dans « Travaux réalisés » : le technicien le complète ou le corrige
+    $('travaux').value = $('rdvMotif').value + '\n';
     afficherMotif();
     var cands = clientsPourRdv(r);
     // Choix d'office seulement si c'est le NOM du client qui correspond (pas seulement son « autre nom ») et sans ex æquo
