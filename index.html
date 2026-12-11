@@ -92,6 +92,8 @@
   .err { background: #fde8e8; color: #9b1c1c; }
   .cache { display: none; }
   .aide { font-size: 13px; color: #666; margin-top: 6px; }
+  .matExistant { background: #eef4ff; border-radius: 8px; padding: 8px 10px; font-size: 14px; margin: 4px 0 6px; }
+  .matExistant ul { margin: 4px 0; padding-left: 18px; }
   .motsMat { display: flex; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
   .motsMat .btn { margin: 0; padding: 6px 10px; font-size: 14px; }
   .bandeau { display: none; justify-content: space-between; align-items: center; gap: 8px; background: #fff4d6; color: #7a5200; padding: 10px 16px; font-size: 14px; }
@@ -116,7 +118,7 @@
   <div class="choix"><span>📅 Interventions prévues</span><button type="button" class="btn" id="majRdv" aria-label="Actualiser les RDV">↻</button></div>
   <div id="joursRdv"></div>
   <div id="rdvInfo"></div>
-  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 26</div>
+  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 27</div>
 </div>
 <div id="fenetreRdv" class="cache"><div class="boite">
   <div class="titre"><b id="fenetreTitre"></b><button type="button" id="fermerFenetre" aria-label="Fermer">×</button></div>
@@ -176,7 +178,7 @@
       </div>
       <label>Envoyer dans le dossier</label>
       <label class="case" style="font-weight:normal"><input id="dosIntervention" type="radio" name="dossier" checked> Intervention appli</label>
-      <label class="case" style="font-weight:normal"><input id="dosFacturation" type="radio" name="dossier"> Facturation intervention</label>
+      <label class="case" style="font-weight:normal"><input id="dosFacturation" type="radio" name="dossier"> À traiter</label>
       <div class="ligne">
         <div><label for="heureArrivee">Arrivée</label><input id="heureArrivee" type="time"></div>
         <div><label for="heureDepart">Départ</label><input id="heureDepart" type="time"></div>
@@ -188,6 +190,7 @@
       <div id="motifRdv" class="cache"></div>
       <label for="travaux">Travaux réalisés</label><textarea id="travaux"></textarea>
       <label for="materiel">Matériel</label>
+      <div id="matExistant" class="matExistant cache"></div>
       <div class="motsMat"><button type="button" class="btn" data-mot="Ajout ">+ Ajout</button><button type="button" class="btn" data-mot="Remplacement ">↻ Remplacement</button><button type="button" class="btn" data-mot="Suppression ">− Suppression</button></div>
       <textarea id="materiel"></textarea>
       <div class="aide">Une ligne par article. <b>Ajout</b> : en plus de ce qui existe. <b>Remplacement</b> : la liste ne change pas (« Remplacement X par Y » si le modèle change). <b>Suppression</b> : retiré de la liste. Sans mot : listing, seul ce qui manque est ajouté, jamais en double.</div>
@@ -344,6 +347,28 @@
       $('adresse').value = ''; $('codeTransmetteur').value = ''; $('emailClient').value = '';
     }
     clientChoisi = cl;
+    afficherMaterielClient(cl);
+  }
+  /* ---------- Matériel déjà enregistré chez le client (onglet Matériel de Dolibarr) ---------- */
+  var matDemande = 0;
+  function afficherMaterielClient(cl) {
+    var z = $('matExistant'), n = ++matDemande;
+    z.classList.add('cache'); z.innerHTML = '';
+    if (!cl || !navigator.onLine || !(codeAcces || memoire('codeAcces'))) return;
+    z.innerHTML = '<i>Recherche du matériel déjà enregistré…</i>'; z.classList.remove('cache');
+    appelServeur('materiel', codeAcces || memoire('codeAcces'), { client: cl.nom, adresse: cl.adresse })
+      .then(function (r) {
+        if (n !== matDemande) return;
+        if (!r || !r.actif || r.erreur) { z.classList.add('cache'); return; }
+        if (!r.lignes.length) {
+          z.innerHTML = 'Aucun matériel enregistré pour ce client : vous pouvez noter la liste complète.';
+          return;
+        }
+        var html = '<b>Déjà enregistré chez ce client :</b><ul>';
+        r.lignes.forEach(function (l) { html += '<li>' + echapper((l.quantite != 1 ? l.quantite + ' × ' : '') + l.designation) + '</li>'; });
+        z.innerHTML = html + '</ul>Pas besoin de réécrire cette liste : notez seulement ce qui change (Ajout, Remplacement, Suppression).';
+      })
+      .catch(function () { if (n === matDemande) z.classList.add('cache'); });
   }
   function simplifier(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   // Recherche d'un client par son nom, son autre nom Dolibarr (ex. BLISS = UNDIZ NEYRPIC) ou son code transmetteur
@@ -502,7 +527,7 @@
     $('technicien').value = tech;
     photos = []; photoSim = ''; photoSimNouvelle = '';
     $('vignetteSim').innerHTML = ''; $('vignetteSimNouvelle').innerHTML = '';
-    $('blocSim').classList.add('cache'); $('blocPiles').classList.add('cache'); modeAutre(false); clientChoisi = null;
+    $('blocSim').classList.add('cache'); $('blocPiles').classList.add('cache'); modeAutre(false); clientChoisi = null; matDemande++; $('matExistant').classList.add('cache');
     modeModif(null);
     $('rdvId').value = ''; $('rdvMotif').value = '';   // champs cachés : reset() ne les vide pas
     $('motifRdv').classList.add('cache'); $('choixClientRdv').classList.add('cache');
@@ -521,7 +546,7 @@
     if (sim && !$('refSim').value.trim()) manque.push('la référence de la nouvelle SIM');
     if ($('type').value === 'Autre' && !$('autreType').value.trim()) manque.push("le type d'intervention");
     if ($('pilesRemplacees').checked && !pilesChoisies().length) manque.push('les piles remplacées et leur nombre');
-    if (!$('dosIntervention').checked && !$('dosFacturation').checked) manque.push('le dossier (Intervention appli ou Facturation intervention)');
+    if (!$('dosIntervention').checked && !$('dosFacturation').checked) manque.push('le dossier (Intervention appli ou À traiter)');
     if (manque.length) { message('Il manque : ' + manque.join(', ') + '.', 'err'); return; }
 
     if (!$('heureDepart').value) $('heureDepart').value = heureMaintenant();
