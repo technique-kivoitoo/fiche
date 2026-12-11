@@ -92,6 +92,8 @@
   .err { background: #fde8e8; color: #9b1c1c; }
   .cache { display: none; }
   .aide { font-size: 13px; color: #666; margin-top: 6px; }
+  .motsMat { display: flex; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+  .motsMat .btn { margin: 0; padding: 6px 10px; font-size: 14px; }
   .bandeau { display: none; justify-content: space-between; align-items: center; gap: 8px; background: #fff4d6; color: #7a5200; padding: 10px 16px; font-size: 14px; }
   .bandeau .btn { padding: 6px 10px; font-size: 13px; }
   .pile { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
@@ -114,7 +116,7 @@
   <div class="choix"><span>📅 Interventions prévues</span><button type="button" class="btn" id="majRdv" aria-label="Actualiser les RDV">↻</button></div>
   <div id="joursRdv"></div>
   <div id="rdvInfo"></div>
-  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 25</div>
+  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 26</div>
 </div>
 <div id="fenetreRdv" class="cache"><div class="boite">
   <div class="titre"><b id="fenetreTitre"></b><button type="button" id="fermerFenetre" aria-label="Fermer">×</button></div>
@@ -185,7 +187,10 @@
       <h2>Travaux</h2>
       <div id="motifRdv" class="cache"></div>
       <label for="travaux">Travaux réalisés</label><textarea id="travaux"></textarea>
-      <label for="materiel">Matériel</label><textarea id="materiel"></textarea>
+      <label for="materiel">Matériel</label>
+      <div class="motsMat"><button type="button" class="btn" data-mot="Ajout ">+ Ajout</button><button type="button" class="btn" data-mot="Remplacement ">↻ Remplacement</button><button type="button" class="btn" data-mot="Suppression ">− Suppression</button></div>
+      <textarea id="materiel"></textarea>
+      <div class="aide">Une ligne par article. <b>Ajout</b> : en plus de ce qui existe. <b>Remplacement</b> : la liste ne change pas (« Remplacement X par Y » si le modèle change). <b>Suppression</b> : retiré de la liste. Sans mot : listing, seul ce qui manque est ajouté, jamais en double.</div>
     </div>
 
     <div class="carte">
@@ -999,6 +1004,17 @@
   }
   $('fiche').addEventListener('input', sauverBrouillon);
   $('fiche').addEventListener('change', sauverBrouillon);
+
+  /* ---------- Mots-clés du matériel : ajoutent une ligne qui commence par le mot ---------- */
+  document.querySelectorAll('.motsMat .btn').forEach(function (b) {
+    b.onclick = function () {
+      var t = $('materiel'), v = t.value;
+      if (v && !/\n$/.test(v)) v += '\n';
+      t.value = v + b.getAttribute('data-mot');
+      t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+      sauverBrouillon();
+    };
+  });
 
   /* ---------- Démarrage ---------- */
   $('ecranCode').classList.add('cache');
