@@ -62,6 +62,15 @@
   #histo .aide { padding: 4px 0; }
   #fenetreRdv { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
   #fenetreRdv.cache { display: none; }
+  #fenetreDossier { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 70; display: flex; align-items: flex-end; justify-content: center; }
+  #fenetreDossier.cache { display: none; }
+  #fenetreDossier .boite { background: #fff; width: 100%; max-width: 520px; border-radius: 14px 14px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  #fenetreDossier .titre { display: flex; justify-content: space-between; align-items: center; }
+  #fenetreDossier .titre b { font-size: 17px; color: var(--bleu); }
+  #fenetreDossier .titre button { background: none; border: 0; font-size: 26px; line-height: 1; color: #666; padding: 0 4px; margin: 0; }
+  .choixDossier { display: flex; gap: 8px; margin-bottom: 10px; }
+  .choixDossier .btn { flex: 1; margin: 0; padding: 12px 6px; font-size: 16px; }
+  .choixDossier .btn.actif { background: var(--bleu); color: #fff; }
   #fenetreRdv .boite { background: #fff; width: 100%; max-width: 520px; max-height: 80vh; overflow-y: auto; border-radius: 14px 14px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
   #fenetreRdv .titre { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   #fenetreRdv .titre b { font-size: 17px; color: var(--bleu); }
@@ -118,8 +127,18 @@
   <div class="choix"><span>📅 Interventions prévues</span><button type="button" class="btn" id="majRdv" aria-label="Actualiser les RDV">↻</button></div>
   <div id="joursRdv"></div>
   <div id="rdvInfo"></div>
-  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 27</div>
+  <div style="text-align:center;color:#aaa;font-size:11px;padding:8px;border-top:1px solid #eef1f6">Version de l'appli : 28</div>
 </div>
+<div id="fenetreDossier" class="cache"><div class="boite">
+  <div class="titre"><b>Confirmer l'envoi</b><button type="button" id="fermerDossier" aria-label="Annuler">×</button></div>
+  <p style="margin:6px 0 10px">Vous avez sélectionné le dossier <b id="dossierChoisi"></b>. Vous pouvez le changer ici avant d'envoyer :</p>
+  <div class="choixDossier">
+    <button type="button" class="btn" data-dossier="dosFacturation">À traiter</button>
+    <button type="button" class="btn" data-dossier="dosIntervention">Intervention appli</button>
+  </div>
+  <button type="button" class="btn-plein" id="confirmerEnvoi">Envoyer la fiche</button>
+  <button type="button" class="btn" id="annulerEnvoi" style="width:100%">Annuler</button>
+</div></div>
 <div id="fenetreRdv" class="cache"><div class="boite">
   <div class="titre"><b id="fenetreTitre"></b><button type="button" id="fermerFenetre" aria-label="Fermer">×</button></div>
   <div id="listeRdv"></div>
@@ -177,8 +196,8 @@
         <button type="button" class="btn" id="retourType" aria-label="Revenir à la liste">✕</button>
       </div>
       <label>Envoyer dans le dossier</label>
-      <label class="case" style="font-weight:normal"><input id="dosIntervention" type="radio" name="dossier" checked> Intervention appli</label>
-      <label class="case" style="font-weight:normal"><input id="dosFacturation" type="radio" name="dossier"> À traiter</label>
+      <label class="case" style="font-weight:normal"><input id="dosFacturation" type="radio" name="dossier" checked> À traiter</label>
+      <label class="case" style="font-weight:normal"><input id="dosIntervention" type="radio" name="dossier"> Intervention appli</label>
       <div class="ligne">
         <div><label for="heureArrivee">Arrivée</label><input id="heureArrivee" type="time"></div>
         <div><label for="heureDepart">Départ</label><input id="heureDepart" type="time"></div>
@@ -535,6 +554,29 @@
     afficherRdv();
   }
 
+  /* ---------- Confirmation du dossier (À traiter / Intervention appli) au moment d'envoyer ---------- */
+  var dossierConfirme = false;
+  function majConfirmationDossier() {
+    var fact = $('dosFacturation').checked;
+    $('dossierChoisi').textContent = fact ? '« À traiter »' : '« Intervention appli »';
+    document.querySelectorAll('.choixDossier .btn').forEach(function (b) {
+      b.classList.toggle('actif', $(b.getAttribute('data-dossier')).checked);
+    });
+  }
+  function ouvrirConfirmationDossier() { majConfirmationDossier(); $('fenetreDossier').classList.remove('cache'); }
+  function fermerConfirmationDossier() { $('fenetreDossier').classList.add('cache'); }
+  document.querySelectorAll('.choixDossier .btn').forEach(function (b) {
+    b.onclick = function () { $(b.getAttribute('data-dossier')).checked = true; majConfirmationDossier(); sauverBrouillon(); };
+  });
+  $('fermerDossier').onclick = fermerConfirmationDossier;
+  $('annulerEnvoi').onclick = fermerConfirmationDossier;
+  $('fenetreDossier').onclick = function (e) { if (e.target === $('fenetreDossier')) fermerConfirmationDossier(); };
+  $('confirmerEnvoi').onclick = function () {
+    fermerConfirmationDossier();
+    dossierConfirme = true;
+    $('fiche').onsubmit({ preventDefault: function () {} });
+  };
+
   $('fiche').onsubmit = function (e) {
     e.preventDefault(); cacherMessage();
     var nomClient = $('client').value.trim();
@@ -548,6 +590,9 @@
     if ($('pilesRemplacees').checked && !pilesChoisies().length) manque.push('les piles remplacées et leur nombre');
     if (!$('dosIntervention').checked && !$('dosFacturation').checked) manque.push('le dossier (Intervention appli ou À traiter)');
     if (manque.length) { message('Il manque : ' + manque.join(', ') + '.', 'err'); return; }
+    // Confirmation du dossier avant l'envoi (modifiable dans la fenêtre)
+    if (!dossierConfirme) { ouvrirConfirmationDossier(); return; }
+    dossierConfirme = false;
 
     if (!$('heureDepart').value) $('heureDepart').value = heureMaintenant();
 
